@@ -161,7 +161,7 @@
         </div>
       </div>
       <div class="header-actions">
-        <span class="pill">PASSWORD PROTECTED</span>
+        <span id="auth-pill" class="pill">PASSWORD PROTECTED</span>
         <button id="logout" class="button secondary hidden" type="button">Sign out</button>
       </div>
     </header>
@@ -176,7 +176,7 @@
 
     <div class="notice">
       <span aria-hidden="true">ⓘ</span>
-      <div><strong>Camera privacy:</strong> after you start, a low-rate stream of camera frames is sent to the password-protected app server for analysis. Frames are processed in memory and are not recorded or saved by this app. Stop the camera to end the stream.</div>
+      <div><strong>Camera privacy:</strong> after you start, a low-rate stream of camera frames is sent to the app server for analysis. Frames are processed in memory and are not recorded or saved by this app. Stop the camera to end the stream.</div>
     </div>
 
     <section id="login-view" class="login-wrap">
@@ -265,11 +265,12 @@
     const canvas = $("capture");
     const context = canvas.getContext("2d", { alpha: false });
 
-    function showAuthenticated(authenticated) {
+    function showAuthenticated(authenticated, localDemo = false) {
       state.authenticated = authenticated;
       $("login-view").classList.toggle("hidden", authenticated);
       $("app-view").classList.toggle("hidden", !authenticated);
-      $("logout").classList.toggle("hidden", !authenticated);
+      $("logout").classList.toggle("hidden", !authenticated || localDemo);
+      $("auth-pill").textContent = localDemo ? "LOCAL DEMO · NO LOGIN" : "PASSWORD PROTECTED";
       if (!authenticated) stopCamera();
       $("start-camera").disabled = !authenticated;
     }
@@ -494,7 +495,11 @@
 
     fetch("/api/session", { credentials: "same-origin" })
       .then((response) => response.json())
-      .then((data) => showAuthenticated(Boolean(data.authenticated)))
+      .then((data) => {
+        const localDemo = Boolean(data.local_demo);
+        showAuthenticated(Boolean(data.authenticated), localDemo);
+        if (localDemo) setStatus("Local demo mode. Start the camera when ready.");
+      })
       .catch(() => setStatus("Could not check the sign-in session.", "error"));
   </script>
 </body>

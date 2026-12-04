@@ -5,7 +5,14 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from dashboard import app, _make_session_token, _same_origin, _valid_session_token
+from dashboard import (
+    app,
+    _has_valid_session,
+    _local_demo_enabled,
+    _make_session_token,
+    _same_origin,
+    _valid_session_token,
+)
 
 
 class DashboardSecurityTests(unittest.TestCase):
@@ -28,6 +35,13 @@ class DashboardSecurityTests(unittest.TestCase):
         self.assertFalse(_same_origin("https://attacker.example", "demo.example"))
         self.assertFalse(_same_origin("file://demo.example", "demo.example"))
         self.assertFalse(_same_origin(None, "demo.example"))
+
+    def test_local_demo_skips_login_only_for_loopback_requests(self):
+        with patch.dict(os.environ, {"LOCAL_DEMO_MODE": "true"}):
+            self.assertTrue(_local_demo_enabled("127.0.0.1", "127.0.0.1:8000"))
+            self.assertTrue(_has_valid_session(None, "127.0.0.1", "localhost:8000"))
+            self.assertFalse(_has_valid_session(None, "192.168.1.10", "192.168.1.10:8000"))
+            self.assertFalse(_has_valid_session(None, "127.0.0.1", "demo.example"))
 
     def test_password_login_sets_http_only_cookie_and_logout_clears_session(self):
         environment = {

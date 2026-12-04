@@ -35,16 +35,14 @@ Press `q` to quit or `m` to switch the eye-detection mode: EAR, CNN, or BOTH. To
 
 ### Browser dashboard
 
-Set a strong local password and a random session-signing secret, then start the server:
+Enable the local-only no-login mode, then start the server:
 
 ```powershell
-$env:APP_PASSWORD = Read-Host "Set a strong demo password (16+ characters)"
-$env:SESSION_SECRET = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
-$env:COOKIE_SECURE = "false"
+$env:LOCAL_DEMO_MODE = "true"
 .\.venv\Scripts\python.exe -m uvicorn dashboard:app --host 127.0.0.1 --port 8000
 ```
 
-Open <http://127.0.0.1:8000>, sign in, and allow camera access. Choose EAR, CNN, or BOTH, then use **Calibrate open eyes** while keeping your eyes open for two seconds.
+Open <http://127.0.0.1:8000> and allow camera access. Choose EAR, CNN, or BOTH, then use **Calibrate open eyes** while keeping your eyes open for two seconds. This mode skips login only for loopback requests; do not enable it for a deployed app.
 
 The browser displays the camera locally and sends about three frames per second to the Python server over a WebSocket. The server processes frames in memory and does not record or save them. The demo accepts one active camera stream at a time.
 

@@ -8,6 +8,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -99,7 +100,23 @@ def _same_origin(origin, host):
     return parsed.scheme in ("http", "https") and parsed.netloc.lower() == host.lower()
 
 
-def _has_valid_session(token):
+def _local_demo_enabled(client_host, host):
+    if os.environ.get("LOCAL_DEMO_MODE", "").lower() != "true" or not client_host or not host:
+        return False
+    try:
+        client_is_loopback = ipaddress.ip_address(client_host).is_loopback
+        hostname = urlsplit(f"//{host}").hostname
+        host_is_loopback = hostname == "localhost"
+        if hostname and not host_is_loopback:
+            host_is_loopback = ipaddress.ip_address(hostname).is_loopback
+        return client_is_loopback and host_is_loopback
+    except ValueError:
+        return False
+
+
+def _has_valid_session(token, client_host=None, host=None):
+    if _local_demo_enabled(client_host, host):
+        return True
     try:
         _, secret = _session_config()
     except HTTPException:
@@ -124,19 +141,28 @@ async def index():
 
 
 @app.get("/healthz")
-async def health():
+async def health(request: Request):
     if not INDEX_FILE.is_file() or not (ROOT / "eye_cnn.onnx").is_file():
         return JSONResponse({"status": "not_ready"}, status_code=503)
-    try:
-        _session_config()
-    except HTTPException:
-        return JSONResponse({"status": "missing_configuration"}, status_code=503)
+    client_host = request.client.host if request.client else None
+    if not _local_demo_enabled(client_host, request.headers.get("host")):
+        try:
+            _session_config()
+        except HTTPException:
+            return JSONResponse({"status": "missing_configuration"}, status_code=503)
     return {"status": "ok"}
 
 
 @app.get("/api/session")
 async def session_status(request: Request):
-    return {"authenticated": _has_valid_session(request.cookies.get(SESSION_COOKIE))}
+    client_host = request.client.host if request.client else None
+    local_demo = _local_demo_enabled(client_host, request.headers.get("host"))
+    return {
+        "authenticated": _has_valid_session(
+            request.cookies.get(SESSION_COOKIE), client_host, request.headers.get("host")
+        ),
+        "local_demo": local_demo,
+    }
 
 
 @app.post("/api/login")
@@ -317,8 +343,9 @@ class DrowsinessProcessor:
 async def camera_stream(websocket: WebSocket):
     origin = websocket.headers.get("origin")
     host = websocket.headers.get("host")
+    client_host = websocket.client.host if websocket.client else None
     if not _same_origin(origin, host) or not _has_valid_session(
-        websocket.cookies.get(SESSION_COOKIE)
+        websocket.cookies.get(SESSION_COOKIE), client_host, host
     ):
         await websocket.close(code=1008, reason="Authentication or origin check failed.")
         return
