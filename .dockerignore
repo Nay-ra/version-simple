@@ -1,0 +1,10 @@
+.venv
+__pycache__
+*.py[cod]
+*.zip
+.git
+.env
+.env.*
+test_*.py
+README.md
+requirements-train.txt
